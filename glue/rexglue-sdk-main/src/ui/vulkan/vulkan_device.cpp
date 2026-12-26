@@ -993,14 +993,21 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
       XE_UI_VULKAN_FEATURE_2(features_1_2, shaderFloat16);
       XE_UI_VULKAN_FEATURE_2(features_1_2, runtimeDescriptorArray);
       XE_UI_VULKAN_FEATURE_2(features_1_2, descriptorBindingPartiallyBound);
-      XE_UI_VULKAN_FEATURE_2(features_1_2, descriptorBindingSampledImageUpdateAfterBind);
-      XE_UI_VULKAN_FEATURE_2(features_1_2, descriptorBindingUpdateUnusedWhilePending);
-      // Vulkan uses descriptorBindingSampledImageUpdateAfterBind for sampler,
-      // combined-image-sampler and sampled-image descriptors; there is no
-      // separate VkPhysicalDeviceVulkan12Features sampler member.
-      device->properties_.descriptorBindingSamplerUpdateAfterBind =
-          features_1_2.supported.descriptorBindingSampledImageUpdateAfterBind;
-      XE_UI_VULKAN_FEATURE_2(features_1_2, descriptorBindingVariableDescriptorCount);
+      const bool descriptor_indexing_supported =
+          features_1_2.supported.runtimeDescriptorArray &&
+          features_1_2.supported.descriptorBindingPartiallyBound;
+      if (descriptor_indexing_supported) {
+        XE_UI_VULKAN_FEATURE_2(features_1_2, descriptorBindingSampledImageUpdateAfterBind);
+        XE_UI_VULKAN_FEATURE_2(features_1_2, descriptorBindingUpdateUnusedWhilePending);
+        // Vulkan uses descriptorBindingSampledImageUpdateAfterBind for sampler,
+        // combined-image-sampler and sampled-image descriptors; there is no
+        // separate VkPhysicalDeviceVulkan12Features sampler member.
+        device->properties_.descriptorBindingSamplerUpdateAfterBind =
+            features_1_2.supported.descriptorBindingSampledImageUpdateAfterBind;
+        XE_UI_VULKAN_FEATURE_2(features_1_2, descriptorBindingVariableDescriptorCount);
+      } else {
+        device->properties_.descriptorBindingSamplerUpdateAfterBind = false;
+      }
       XE_UI_VULKAN_FEATURE_2(features_1_2, bufferDeviceAddress);
     }
   } else {
@@ -1017,14 +1024,21 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
         XE_UI_VULKAN_FEATURE_2(features_1_2_EXT_descriptor_indexing, runtimeDescriptorArray);
         XE_UI_VULKAN_FEATURE_2(features_1_2_EXT_descriptor_indexing,
                                descriptorBindingPartiallyBound);
-        XE_UI_VULKAN_FEATURE_2(features_1_2_EXT_descriptor_indexing,
-                               descriptorBindingSampledImageUpdateAfterBind);
-        XE_UI_VULKAN_FEATURE_2(features_1_2_EXT_descriptor_indexing,
-                               descriptorBindingUpdateUnusedWhilePending);
-        device->properties_.descriptorBindingSamplerUpdateAfterBind =
-            f12.descriptorBindingSampledImageUpdateAfterBind;
-        XE_UI_VULKAN_FEATURE_2(features_1_2_EXT_descriptor_indexing,
-                               descriptorBindingVariableDescriptorCount);
+        const bool descriptor_indexing_supported =
+            features_1_2_EXT_descriptor_indexing.supported.runtimeDescriptorArray &&
+            features_1_2_EXT_descriptor_indexing.supported.descriptorBindingPartiallyBound;
+        if (descriptor_indexing_supported) {
+          XE_UI_VULKAN_FEATURE_2(features_1_2_EXT_descriptor_indexing,
+                                 descriptorBindingSampledImageUpdateAfterBind);
+          XE_UI_VULKAN_FEATURE_2(features_1_2_EXT_descriptor_indexing,
+                                 descriptorBindingUpdateUnusedWhilePending);
+          device->properties_.descriptorBindingSamplerUpdateAfterBind =
+              f12.descriptorBindingSampledImageUpdateAfterBind;
+          XE_UI_VULKAN_FEATURE_2(features_1_2_EXT_descriptor_indexing,
+                                 descriptorBindingVariableDescriptorCount);
+        } else {
+          device->properties_.descriptorBindingSamplerUpdateAfterBind = false;
+        }
       }
       if (ext_1_2_KHR_buffer_device_address) {
         XE_UI_VULKAN_FEATURE_2(features_1_2_KHR_buffer_device_address, bufferDeviceAddress);
