@@ -17477,8 +17477,11 @@ void Gta4NativeGraphicsSystem::ReplayNativePipelineRecipes() {
     NativePipelineRecipe recipe;
     recipe.data = it->recipe;
     const auto& limits = device->properties();
+    // Depth clamp is masked at pipeline creation when unsupported.
+    if (recipe.data.rasterization.depthClampEnable && !limits.depthClamp) {
+      recipe.data.rasterization.depthClampEnable = VK_FALSE;
+    }
     const bool supported =
-        (!recipe.data.rasterization.depthClampEnable || limits.depthClamp) &&
         (!recipe.data.negative_one_to_one || limits.depthClipControl) &&
         (recipe.data.rasterization.polygonMode == VK_POLYGON_MODE_FILL || limits.fillModeNonSolid) &&
         recipe.data.binding_count <= limits.maxVertexInputBindings &&
@@ -22049,8 +22052,13 @@ VkPipeline Gta4NativeGraphicsSystem::GetOrCreatePipeline(
   }
   // Without shaderClipDistance the clip outputs are rewritten into unused
   // varyings at shader load, so such draws proceed unclipped.
+  // depthClamp: if unsupported, fall back to no clamp (may clip) instead of
+  // dropping the draw. The pipeline key is masked below.
   if (fixed_function_state.depth_clamp_enable && !vulkan_device->properties().depthClamp) {
-    return reject("depth-clamp-unsupported");
+    static std::atomic<bool> logged{false};
+    if (!logged.exchange(true)) {
+      REXLOG_WARN("gta4_native: device lacks depthClamp; disabling depth clamp (possible clipping artifacts)");
+    }
   }
   if (fixed_function_state.negative_one_to_one_clip_space &&
       !vulkan_device->properties().depthClipControl) {
@@ -22162,7 +22170,8 @@ VkPipeline Gta4NativeGraphicsSystem::GetOrCreatePipeline(
   key.depth_enable = fixed_function_state.depth_enable;
   key.depth_function = fixed_function_state.depth_function;
   key.depth_write_enable = fixed_function_state.depth_write_enable;
-  key.depth_clamp_enable = fixed_function_state.depth_clamp_enable;
+  key.depth_clamp_enable = fixed_function_state.depth_clamp_enable &&
+                           vulkan_device->properties().depthClamp;
   key.negative_one_to_one_clip_space = fixed_function_state.negative_one_to_one_clip_space;
   key.cull_mode = fixed_function_state.cull_mode;
   key.polygon_mode = uint32_t(effective_polygon_mode);

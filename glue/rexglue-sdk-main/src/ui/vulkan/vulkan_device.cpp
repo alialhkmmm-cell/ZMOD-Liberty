@@ -129,10 +129,12 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
         properties.deviceName);
   }
   if (with_native_shader_support && !supported_features.depthClamp) {
+    // Mali / some mobile GPUs: no fixed-function depth clamp. We keep going and
+    // disable depth-clamp in pipeline state (and skip shader-side emulation for
+    // now) so the renderer can start; draws that relied on clamp may clip.
     REXLOG_WARN(
-        "Vulkan device '{}' doesn't support depthClamp required by Liberty native rendering",
+        "Vulkan device '{}' lacks depthClamp; depth-clamp will be disabled (clipping artifacts possible)",
         properties.deviceName);
-    return nullptr;
   }
   if (with_native_shader_support && !supported_features.sampleRateShading) {
     // Declared statically by the per-sample fullscreen conversion shaders. A
@@ -607,17 +609,23 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
     }
   }
 
+  if (with_native_shader_support && !features_1_2.supported.bufferDeviceAddress) {
+    REXLOG_WARN(
+        "Vulkan device '{}' lacks native shader feature bufferDeviceAddress (required)",
+        properties.deviceName);
+    return nullptr;
+  }
   if (with_native_shader_support &&
       (!features_1_2.supported.runtimeDescriptorArray ||
-       !features_1_2.supported.descriptorBindingPartiallyBound ||
-       !features_1_2.supported.bufferDeviceAddress)) {
+       !features_1_2.supported.descriptorBindingPartiallyBound)) {
+    // Mali-G52 / other drivers without descriptor indexing: the gta4_native
+    // renderer falls back to the cached (non-bindless) descriptor backend.
+    // Precompiled SPIR-V that uses runtime arrays still needs patching/rebuild.
     REXLOG_WARN(
-        "Vulkan device '{}' lacks native shader features: runtimeDescriptorArray={}, "
-        "descriptorBindingPartiallyBound={}, bufferDeviceAddress={}",
+        "Vulkan device '{}' lacks descriptor indexing (runtimeDescriptorArray={}, "
+        "descriptorBindingPartiallyBound={}); using cached descriptor fallback where possible",
         properties.deviceName, features_1_2.supported.runtimeDescriptorArray != VK_FALSE,
-        features_1_2.supported.descriptorBindingPartiallyBound != VK_FALSE,
-        features_1_2.supported.bufferDeviceAddress != VK_FALSE);
-    return nullptr;
+        features_1_2.supported.descriptorBindingPartiallyBound != VK_FALSE);
   }
   if (with_dynamic_rendering) {
     const bool dynamic_rendering_supported =
